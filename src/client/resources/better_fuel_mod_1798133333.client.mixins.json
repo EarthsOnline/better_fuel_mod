@@ -1,0 +1,15 @@
+{
+  "required": true,
+  "package": "cn.autoforged.better_fuel_mod_1798133333.client.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "AbstractFurnaceScreenMixin",
+    "AbstractContainerScreenAccessor"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "overwrites": {
+    "requireAnnotations": true
+  }
+}
