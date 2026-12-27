@@ -13,6 +13,8 @@ public record FuelActionPayload(int containerId, int action) implements CustomPa
     public static final int ACTION_CONFIRM = 3;
     public static final int ACTION_CYCLE_CAPACITY = 4;
     public static final int ACTION_TAKE_RETURN = 5;
+    public static final int ACTION_TOGGLE_FILTER = 6;
+    public static final int ACTION_TAKE_ASH = 7;
 
     public static final CustomPacketPayload.Type<FuelActionPayload> TYPE = new CustomPacketPayload.Type<>(
         ResourceLocation.fromNamespaceAndPath(ExampleMod.MOD_ID, "fuel_action"));

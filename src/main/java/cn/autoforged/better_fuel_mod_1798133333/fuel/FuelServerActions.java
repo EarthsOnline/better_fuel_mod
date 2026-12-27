@@ -60,7 +60,11 @@ public final class FuelServerActions {
             data.getReturnItemCount(),
             data.getReturnSlotCount(),
             List.copyOf(breakdown),
-            List.copyOf(grid)
+            List.copyOf(grid),
+            data.isFilterAsh(),
+            data.getAshItemCount(),
+            List.copyOf(data.getReturnItems()),
+            List.copyOf(data.getAshItems())
         );
     }
 
@@ -141,6 +145,15 @@ public final class FuelServerActions {
             }
             case FuelActionPayload.ACTION_TAKE_RETURN -> {
                 if (data.takeAllReturns(player)) {
+                    changed = true;
+                }
+            }
+            case FuelActionPayload.ACTION_TOGGLE_FILTER -> {
+                data.setFilterAsh(!data.isFilterAsh());
+                changed = true;
+            }
+            case FuelActionPayload.ACTION_TAKE_ASH -> {
+                if (data.takeAllAsh(player)) {
                     changed = true;
                 }
             }

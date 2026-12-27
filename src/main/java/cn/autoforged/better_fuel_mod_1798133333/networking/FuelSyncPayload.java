@@ -21,7 +21,11 @@ public record FuelSyncPayload(
     int returnItemCount,
     int returnSlotCount,
     List<BreakdownEntry> breakdown,
-    List<ItemStack> grid
+    List<ItemStack> grid,
+    boolean filterAsh,
+    int ashItemCount,
+    List<ItemStack> returnItems,
+    List<ItemStack> ashItems
 ) implements CustomPacketPayload {
     public record BreakdownEntry(Item item, int heat, int count) {
     }
@@ -56,6 +60,10 @@ public record FuelSyncPayload(
                     buf.writeVarInt(stack.getCount());
                 }
             }
+            buf.writeBoolean(payload.filterAsh());
+            buf.writeVarInt(payload.ashItemCount());
+            writeStacks(buf, payload.returnItems());
+            writeStacks(buf, payload.ashItems());
         },
         buf -> {
             int containerId = buf.readVarInt();
@@ -82,6 +90,10 @@ public record FuelSyncPayload(
                 int count = buf.readVarInt();
                 grid.add(count > 0 ? new ItemStack(Item.byId(itemId), count) : ItemStack.EMPTY);
             }
+            boolean filterAsh = buf.readBoolean();
+            int ashItemCount = buf.readVarInt();
+            List<ItemStack> returnItems = readStacks(buf);
+            List<ItemStack> ashItems = readStacks(buf);
             return new FuelSyncPayload(
                 containerId,
                 mode,
@@ -93,10 +105,40 @@ public record FuelSyncPayload(
                 returnItemCount,
                 returnSlotCount,
                 List.copyOf(breakdown),
-                List.copyOf(grid)
+                List.copyOf(grid),
+                filterAsh,
+                ashItemCount,
+                returnItems,
+                ashItems
             );
         }
     );
+
+    private static void writeStacks(RegistryFriendlyByteBuf buf, List<ItemStack> stacks) {
+        buf.writeVarInt(stacks.size());
+        for (ItemStack stack : stacks) {
+            if (stack == null || stack.isEmpty()) {
+                buf.writeVarInt(0);
+                buf.writeVarInt(0);
+            } else {
+                buf.writeVarInt(Item.getId(stack.getItem()));
+                buf.writeVarInt(stack.getCount());
+            }
+        }
+    }
+
+    private static List<ItemStack> readStacks(RegistryFriendlyByteBuf buf) {
+        int size = buf.readVarInt();
+        List<ItemStack> stacks = new ArrayList<>(size);
+        for (int i = 0; i < size; i++) {
+            int itemId = buf.readVarInt();
+            int count = buf.readVarInt();
+            if (count > 0 && itemId > 0) {
+                stacks.add(new ItemStack(Item.byId(itemId), count));
+            }
+        }
+        return List.copyOf(stacks);
+    }
 
     @Override
     public CustomPacketPayload.Type<FuelSyncPayload> type() {

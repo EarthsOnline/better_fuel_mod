@@ -4,7 +4,8 @@
   "compatibilityLevel": "JAVA_21",
   "client": [
     "AbstractFurnaceScreenMixin",
-    "AbstractContainerScreenAccessor"
+    "AbstractContainerScreenAccessor",
+    "AbstractContainerScreenTooltipMixin"
   ],
   "injectors": {
     "defaultRequire": 1

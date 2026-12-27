@@ -79,6 +79,10 @@ public abstract class AbstractFurnaceBlockEntityMixin implements FuelDataHolder 
         if (!(((AbstractFurnaceBlockEntity) (Object) this).getLevel() instanceof ServerLevel serverLevel)) {
             return;
         }
+        if (FuelRecipes.isAsh(serverLevel, stack, data)) {
+            cir.setReturnValue(0);
+            return;
+        }
         FuelMode mode = data.getMode();
         if (mode == FuelMode.VANILLA) {
             return;
@@ -134,9 +138,9 @@ public abstract class AbstractFurnaceBlockEntityMixin implements FuelDataHolder 
         if (be instanceof FuelDataHolder holder) {
             FuelData data = holder.betterfuel$getData();
             ItemStack fuel = be.getItem(1);
-            data.tickFuelCount = fuel.getCount();
-            data.tickFuelItem = fuel.isEmpty() ? null : fuel.getItem();
-            data.tickHadFuel = !fuel.isEmpty();
+            data.headFuelCount = fuel.getCount();
+            data.headFuelItem = fuel.isEmpty() ? null : fuel.getItem();
+            data.headHadFuel = !fuel.isEmpty();
             data.pendingBurnRecipe = null;
         }
     }
@@ -148,7 +152,10 @@ public abstract class AbstractFurnaceBlockEntityMixin implements FuelDataHolder 
         }
         FuelData data = holder.betterfuel$getData();
         ItemStack fuel = be.getItem(1);
-        boolean consumed = data.tickHadFuel && fuel.getCount() < data.tickFuelCount;
+        boolean consumed = data.headHadFuel
+            && data.headFuelItem != null
+            && (fuel.isEmpty() || fuel.getItem() == data.headFuelItem)
+            && fuel.getCount() < data.headFuelCount;
         boolean changedForSave = false;
         boolean needsSync = false;
 
@@ -163,6 +170,15 @@ public abstract class AbstractFurnaceBlockEntityMixin implements FuelDataHolder 
         }
         data.pendingBurnRecipe = null;
 
+        if (data.isFilterAsh() && !fuel.isEmpty() && FuelRecipes.isAsh(serverLevel, fuel, data)) {
+            ItemStack ashStack = fuel.copy();
+            be.setItem(1, ItemStack.EMPTY);
+            data.addAshItem(ashStack, serverLevel, pos);
+            fuel = ItemStack.EMPTY;
+            changedForSave = true;
+            needsSync = true;
+        }
+
         if (data.isLocked() && fuel.isEmpty() && holder.betterfuel$getLitTime() <= 0) {
             data.setMode(FuelMode.VANILLA);
             data.setLocked(false);
@@ -175,7 +191,7 @@ public abstract class AbstractFurnaceBlockEntityMixin implements FuelDataHolder 
         Item nowItem = fuel.isEmpty() ? null : fuel.getItem();
         boolean fuelChanged = data.tickHadFuel != nowHasFuel
             || data.tickFuelItem != nowItem
-            || fuel.getCount() > data.tickFuelCount;
+            || fuel.getCount() != data.tickFuelCount;
         if (fuelChanged) {
             needsSync = true;
             if (data.getMode() == FuelMode.MANUAL && !data.isLocked()) {
@@ -187,6 +203,9 @@ public abstract class AbstractFurnaceBlockEntityMixin implements FuelDataHolder 
                 }
             }
         }
+        data.tickHadFuel = nowHasFuel;
+        data.tickFuelItem = nowItem;
+        data.tickFuelCount = fuel.getCount();
 
         if (changedForSave) {
             be.setChanged();

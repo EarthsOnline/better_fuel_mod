@@ -72,6 +72,10 @@ public abstract class AbstractFurnaceScreenMixin {
         return this.betterfuel$capacityY() + 18;
     }
 
+    private int betterfuel$filterY() {
+        return this.betterfuel$bundleY() + 24;
+    }
+
     private void betterfuel$send(int action) {
         ClientPlayNetworking.send(new FuelActionPayload(this.betterfuel$menu().containerId, action));
     }
@@ -147,13 +151,25 @@ public abstract class AbstractFurnaceScreenMixin {
         };
         this.betterfuel$drawButton(guiGraphics, x, capacityY, PANEL_WIDTH, 16, capText, state != null, mouseX, mouseY);
 
+        int halfWidth = (PANEL_WIDTH - 2) / 2;
+        int shulkerX = x + halfWidth + 2;
         boolean canTake = state != null && state.returnItemCount() > 0;
-        this.betterfuel$drawButton(guiGraphics, x, bundleY, PANEL_WIDTH, 20, "", canTake, mouseX, mouseY);
-        guiGraphics.renderItem(new ItemStack(Items.BUNDLE), x + 4, bundleY + 2);
+        this.betterfuel$drawButton(guiGraphics, x, bundleY, halfWidth, 20, "", canTake, mouseX, mouseY);
+        guiGraphics.renderItem(new ItemStack(Items.BUNDLE), x + 2, bundleY + 2);
         String bundleText = state != null && state.returnItemCount() > 0 ? String.valueOf(state.returnItemCount()) : "";
         if (!bundleText.isEmpty()) {
-            guiGraphics.drawString(this.betterfuel$font(), bundleText, x + 24, bundleY + 6, 0xFFFFAA, false);
+            guiGraphics.drawString(this.betterfuel$font(), bundleText, x + 17, bundleY + 6, 0xFFFFAA, false);
         }
+        boolean canTakeAsh = state != null && state.ashItemCount() > 0;
+        this.betterfuel$drawButton(guiGraphics, shulkerX, bundleY, halfWidth, 20, "", canTakeAsh, mouseX, mouseY);
+        guiGraphics.renderItem(new ItemStack(Items.SHULKER_BOX), shulkerX + 2, bundleY + 2);
+        String ashText = state != null && state.ashItemCount() > 0 ? String.valueOf(state.ashItemCount()) : "";
+        if (!ashText.isEmpty()) {
+            guiGraphics.drawString(this.betterfuel$font(), ashText, shulkerX + 17, bundleY + 6, 0xFFFFAA, false);
+        }
+        int filterY = this.betterfuel$filterY();
+        String filterText = "过滤炉灰:" + (state != null && state.filterAsh() ? "开" : "关");
+        this.betterfuel$drawButton(guiGraphics, x, filterY, PANEL_WIDTH, 16, filterText, state != null, mouseX, mouseY);
 
         String status;
         if (state == null) {
@@ -172,36 +188,55 @@ public abstract class AbstractFurnaceScreenMixin {
         guiGraphics.drawString(this.betterfuel$font(), status, this.betterfuel$leftPos(), this.betterfuel$topPos() + this.betterfuel$imageHeight() + 4, 0xFFFFFF, false);
         guiGraphics.drawString(this.betterfuel$font(), this.betterfuel$modeHint(mode, locked), this.betterfuel$leftPos(), this.betterfuel$topPos() + this.betterfuel$imageHeight() + 16, 0xAAAAAA, false);
 
-        this.betterfuel$renderFuelTooltip(guiGraphics, state, mouseX, mouseY);
+        if (state != null) {
+            if (this.betterfuel$inside(mouseX, mouseY, x, bundleY, halfWidth, 20)) {
+                this.betterfuel$renderContentsPanel(guiGraphics, "收纳袋", state.returnItems(), mouseX, mouseY);
+            } else if (this.betterfuel$inside(mouseX, mouseY, shulkerX, bundleY, halfWidth, 20)) {
+                this.betterfuel$renderContentsPanel(guiGraphics, "潜影盒", state.ashItems(), mouseX, mouseY);
+            }
+        }
     }
 
-    private void betterfuel$renderFuelTooltip(GuiGraphics guiGraphics, FuelSyncPayload state, int mouseX, int mouseY) {
-        if (state == null || state.breakdown().isEmpty()) {
+    private void betterfuel$renderContentsPanel(GuiGraphics guiGraphics, String title, List<ItemStack> items, int mouseX, int mouseY) {
+        List<ItemStack> contents = items == null ? List.of() : items;
+        int cols = 5;
+        int rows = Math.max(1, (contents.size() + cols - 1) / cols);
+        int panelWidth = cols * 18 + 8;
+        int panelHeight = 14 + rows * 18 + 4;
+        int px = mouseX + 12;
+        int py = mouseY - 12;
+        if (px + panelWidth > guiGraphics.guiWidth()) {
+            px = mouseX - panelWidth - 12;
+        }
+        if (px < 0) {
+            px = 0;
+        }
+        if (py < 0) {
+            py = 0;
+        }
+        if (py + panelHeight > guiGraphics.guiHeight()) {
+            py = Math.max(0, guiGraphics.guiHeight() - panelHeight);
+        }
+        guiGraphics.fill(px, py, px + panelWidth, py + panelHeight, 0xF0100010);
+        guiGraphics.fill(px, py, px + panelWidth, py + 1, 0xFF808080);
+        guiGraphics.fill(px, py + panelHeight - 1, px + panelWidth, py + panelHeight, 0xFF808080);
+        guiGraphics.fill(px, py, px + 1, py + panelHeight, 0xFF808080);
+        guiGraphics.fill(px + panelWidth - 1, py, px + panelWidth, py + panelHeight, 0xFF808080);
+        guiGraphics.drawString(this.betterfuel$font(), title, px + 4, py + 3, 0xFFFFFF, false);
+        if (contents.isEmpty()) {
+            guiGraphics.drawString(this.betterfuel$font(), "空", px + 4, py + 14, 0xAAAAAA, false);
             return;
         }
-        int slotX = this.betterfuel$leftPos() + 56;
-        int slotY = this.betterfuel$topPos() + 53;
-        if (!this.betterfuel$inside(mouseX, mouseY, slotX, slotY, 16, 16)) {
-            return;
-        }
-        ItemStack fuel = this.betterfuel$menu().getSlot(1).getItem();
-        String fuelName = fuel.isEmpty() ? "物品" : fuel.getHoverName().getString();
-        StringBuilder builder = new StringBuilder(fuelName).append("的热值 = ");
-        for (int i = 0; i < state.breakdown().size(); i++) {
-            FuelSyncPayload.BreakdownEntry entry = state.breakdown().get(i);
-            if (i > 0) {
-                builder.append(" + ");
+        for (int i = 0; i < contents.size(); i++) {
+            ItemStack stack = contents.get(i);
+            if (stack == null || stack.isEmpty()) {
+                continue;
             }
-            String componentName = new ItemStack(entry.item()).getHoverName().getString();
-            builder.append(componentName)
-                .append(" (")
-                .append(entry.heat())
-                .append(") * ")
-                .append(entry.count());
+            int cx = px + 4 + (i % cols) * 18;
+            int cy = py + 14 + (i / cols) * 18;
+            guiGraphics.renderItem(stack, cx, cy);
+            guiGraphics.renderItemDecorations(this.betterfuel$font(), stack, cx, cy);
         }
-        List<Component> lines = new ArrayList<>();
-        lines.add(Component.literal(builder.toString()));
-        guiGraphics.renderTooltip(this.betterfuel$font(), lines, Optional.empty(), mouseX, mouseY);
     }
 
     private String betterfuel$modeHint(int mode, boolean locked) {
@@ -283,10 +318,24 @@ public abstract class AbstractFurnaceScreenMixin {
             cir.setReturnValue(true);
             return;
         }
-        if (this.betterfuel$inside(mouseX, mouseY, x, bundleY, PANEL_WIDTH, 20)) {
+        int halfWidth = (PANEL_WIDTH - 2) / 2;
+        int shulkerX = x + halfWidth + 2;
+        if (this.betterfuel$inside(mouseX, mouseY, x, bundleY, halfWidth, 20)) {
             if (state.returnItemCount() > 0) {
                 this.betterfuel$send(FuelActionPayload.ACTION_TAKE_RETURN);
             }
+            cir.setReturnValue(true);
+            return;
+        }
+        if (this.betterfuel$inside(mouseX, mouseY, shulkerX, bundleY, halfWidth, 20)) {
+            if (state.ashItemCount() > 0) {
+                this.betterfuel$send(FuelActionPayload.ACTION_TAKE_ASH);
+            }
+            cir.setReturnValue(true);
+            return;
+        }
+        if (this.betterfuel$inside(mouseX, mouseY, x, this.betterfuel$filterY(), PANEL_WIDTH, 16)) {
+            this.betterfuel$send(FuelActionPayload.ACTION_TOGGLE_FILTER);
             cir.setReturnValue(true);
         }
     }
