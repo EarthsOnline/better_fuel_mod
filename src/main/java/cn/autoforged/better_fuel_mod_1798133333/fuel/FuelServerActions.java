@@ -20,6 +20,7 @@ public final class FuelServerActions {
         int recipeIndex = -1;
         int recipeCount = 0;
         int heat = 0;
+        FuelRecipeInfo chosen = null;
         if (be.getLevel() instanceof ServerLevel serverLevel) {
             List<FuelRecipeInfo> candidates = FuelRecipes.compute(serverLevel, be.getItem(1));
             recipeCount = candidates.size();
@@ -28,6 +29,7 @@ public final class FuelServerActions {
                     FuelRecipeInfo best = FuelRecipes.pickBest(candidates);
                     recipeIndex = candidates.indexOf(best);
                     heat = best.heat();
+                    chosen = best;
                 } else if (data.getMode() == FuelMode.MANUAL) {
                     int idx = FuelRecipes.indexOf(candidates, data.getSelectedRecipeId());
                     if (idx < 0) {
@@ -35,8 +37,17 @@ public final class FuelServerActions {
                     }
                     recipeIndex = idx;
                     heat = candidates.get(idx).heat();
+                    chosen = candidates.get(idx);
                 }
             }
+        }
+        List<FuelSyncPayload.BreakdownEntry> breakdown = new java.util.ArrayList<>();
+        List<net.minecraft.world.item.ItemStack> grid = new java.util.ArrayList<>();
+        if (chosen != null) {
+            for (FuelRecipeInfo.ComponentInfo component : chosen.components()) {
+                breakdown.add(new FuelSyncPayload.BreakdownEntry(component.item(), component.heat(), component.count()));
+            }
+            grid.addAll(chosen.grid());
         }
         return new FuelSyncPayload(
             containerId,
@@ -47,7 +58,9 @@ public final class FuelServerActions {
             data.isLocked(),
             data.getCapacityTier(),
             data.getReturnItemCount(),
-            data.getReturnSlotCount()
+            data.getReturnSlotCount(),
+            List.copyOf(breakdown),
+            List.copyOf(grid)
         );
     }
 
@@ -98,6 +111,7 @@ public final class FuelServerActions {
                     if (next == FuelMode.MANUAL) {
                         List<FuelRecipeInfo> candidates = FuelRecipes.compute(level, be.getItem(1));
                         data.setSelectedRecipeId(candidates.isEmpty() ? null : candidates.get(0).id());
+                        holder.betterfuel$setLitTime(0);
                     } else {
                         data.setSelectedRecipeId(null);
                     }

@@ -49,6 +49,12 @@ public abstract class AbstractFurnaceBlockEntityMixin implements FuelDataHolder 
         return this.litTime;
     }
 
+    @Unique
+    @Override
+    public void betterfuel$setLitTime(int litTime) {
+        this.litTime = litTime;
+    }
+
     @Inject(method = "loadAdditional", at = @At("TAIL"))
     private void betterfuel$load(CompoundTag tag, HolderLookup.Provider provider, CallbackInfo ci) {
         if (tag.contains("BetterFuel")) {
@@ -77,17 +83,21 @@ public abstract class AbstractFurnaceBlockEntityMixin implements FuelDataHolder 
         if (mode == FuelMode.VANILLA) {
             return;
         }
-        List<FuelRecipeInfo> recipes = FuelRecipes.compute(serverLevel, stack);
-        if (recipes.isEmpty()) {
+        if (mode == FuelMode.MANUAL && !data.isLocked()) {
+            cir.setReturnValue(0);
             return;
         }
+        List<FuelRecipeInfo> recipes = FuelRecipes.compute(serverLevel, stack);
         FuelRecipeInfo chosen = null;
         if (mode == FuelMode.AUTO) {
-            chosen = FuelRecipes.pickBest(recipes);
-        } else if (mode == FuelMode.MANUAL && data.isLocked()) {
+            chosen = recipes.isEmpty() ? null : FuelRecipes.pickBest(recipes);
+        } else if (mode == FuelMode.MANUAL) {
             chosen = FuelRecipes.findById(recipes, data.getSelectedRecipeId());
         }
         if (chosen == null) {
+            if (mode == FuelMode.MANUAL) {
+                cir.setReturnValue(0);
+            }
             return;
         }
         data.pendingBurnRecipe = chosen;
@@ -96,8 +106,19 @@ public abstract class AbstractFurnaceBlockEntityMixin implements FuelDataHolder 
 
     @Inject(method = "canPlaceItem", at = @At("HEAD"), cancellable = true)
     private void betterfuel$canPlace(int slot, ItemStack stack, CallbackInfoReturnable<Boolean> cir) {
-        if (slot == 1 && this.betterfuel$getData().isLocked()) {
+        if (slot != 1) {
+            return;
+        }
+        if (this.betterfuel$getData().isLocked()) {
             cir.setReturnValue(false);
+            return;
+        }
+        if (AbstractFurnaceBlockEntity.isFuel(stack)) {
+            return;
+        }
+        AbstractFurnaceBlockEntity self = (AbstractFurnaceBlockEntity) (Object) this;
+        if (self.getLevel() != null && !FuelRecipes.compute(self.getLevel(), stack).isEmpty()) {
+            cir.setReturnValue(true);
         }
     }
 

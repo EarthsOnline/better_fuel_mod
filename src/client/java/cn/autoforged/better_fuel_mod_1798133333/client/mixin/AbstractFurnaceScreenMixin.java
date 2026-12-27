@@ -3,6 +3,9 @@ package cn.autoforged.better_fuel_mod_1798133333.client.mixin;
 import cn.autoforged.better_fuel_mod_1798133333.client.ClientFuelState;
 import cn.autoforged.better_fuel_mod_1798133333.networking.FuelActionPayload;
 import cn.autoforged.better_fuel_mod_1798133333.networking.FuelSyncPayload;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -19,6 +22,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(AbstractFurnaceScreen.class)
 public abstract class AbstractFurnaceScreenMixin {
+    private static final int PANEL_WIDTH = 60;
+
     private int betterfuel$leftPos() {
         return ((AbstractContainerScreenAccessor) (Object) this).betterfuel$getLeftPos();
     }
@@ -39,54 +44,116 @@ public abstract class AbstractFurnaceScreenMixin {
         return ((AbstractFurnaceScreen<?>) (Object) this).getMenu();
     }
 
-    private int betterfuel$row1Y() {
-        return this.betterfuel$topPos() + this.betterfuel$imageHeight() + 16;
+    private int betterfuel$panelX() {
+        return Math.max(2, this.betterfuel$leftPos() - PANEL_WIDTH - 4);
     }
 
-    private int betterfuel$row2Y() {
-        return this.betterfuel$row1Y() + 20;
+    private int betterfuel$gridY() {
+        return this.betterfuel$topPos() + 4;
+    }
+
+    private int betterfuel$modeY() {
+        return this.betterfuel$gridY() + 58;
+    }
+
+    private int betterfuel$recipeY() {
+        return this.betterfuel$modeY() + 18;
+    }
+
+    private int betterfuel$confirmY() {
+        return this.betterfuel$recipeY() + 18;
+    }
+
+    private int betterfuel$capacityY() {
+        return this.betterfuel$confirmY() + 18;
+    }
+
+    private int betterfuel$bundleY() {
+        return this.betterfuel$capacityY() + 18;
     }
 
     private void betterfuel$send(int action) {
         ClientPlayNetworking.send(new FuelActionPayload(this.betterfuel$menu().containerId, action));
     }
 
+    private void betterfuel$renderGrid(GuiGraphics guiGraphics, FuelSyncPayload state, int x, int y) {
+        List<ItemStack> grid = state == null ? List.of() : state.grid();
+        for (int row = 0; row < 3; row++) {
+            for (int col = 0; col < 3; col++) {
+                int cx = x + col * 18;
+                int cy = y + row * 18;
+                guiGraphics.fill(cx, cy, cx + 18, cy + 18, 0xFF373737);
+                guiGraphics.fill(cx, cy, cx + 18, cy + 1, 0xFF8B8B8B);
+                guiGraphics.fill(cx, cy + 17, cx + 18, cy + 18, 0xFF8B8B8B);
+                guiGraphics.fill(cx, cy, cx + 1, cy + 18, 0xFF8B8B8B);
+                guiGraphics.fill(cx + 17, cy, cx + 18, cy + 18, 0xFF8B8B8B);
+                int index = row * 3 + col;
+                if (index < grid.size()) {
+                    ItemStack stack = grid.get(index);
+                    if (stack != null && !stack.isEmpty()) {
+                        guiGraphics.renderItem(stack, cx + 1, cy + 1);
+                    }
+                }
+            }
+        }
+    }
+
     @Inject(method = "render", at = @At("TAIL"))
     private void betterfuel$render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick, CallbackInfo ci) {
         FuelSyncPayload state = ClientFuelState.get(this.betterfuel$menu().containerId);
-        int x = this.betterfuel$leftPos();
-        int y1 = this.betterfuel$row1Y();
-        int y2 = this.betterfuel$row2Y();
+        int x = this.betterfuel$panelX();
+        int gridY = this.betterfuel$gridY();
+        int modeY = this.betterfuel$modeY();
+        int recipeY = this.betterfuel$recipeY();
+        int confirmY = this.betterfuel$confirmY();
+        int capacityY = this.betterfuel$capacityY();
+        int bundleY = this.betterfuel$bundleY();
         boolean locked = state != null && state.locked();
         int mode = state == null ? 0 : state.mode();
         boolean manual = mode == 1;
-        boolean auto = mode == 2;
+
+        this.betterfuel$renderGrid(guiGraphics, state, x + 1, gridY);
 
         String modeText = switch (mode) {
             case 1 -> "模式:手动";
             case 2 -> "模式:自动";
             default -> "模式:原版";
         };
-        this.betterfuel$drawButton(guiGraphics, x, y1, 52, 16, modeText, state != null && !locked, mouseX, mouseY);
+        this.betterfuel$drawButton(guiGraphics, x, modeY, PANEL_WIDTH, 16, modeText, state != null && !locked, mouseX, mouseY);
 
         boolean recipeNav = state != null && manual && !locked && state.recipeCount() > 0;
-        this.betterfuel$drawButton(guiGraphics, x + 54, y1, 16, 16, "<", recipeNav, mouseX, mouseY);
-        this.betterfuel$drawButton(guiGraphics, x + 72, y1, 16, 16, ">", recipeNav, mouseX, mouseY);
+        this.betterfuel$drawButton(guiGraphics, x, recipeY, 16, 16, "<", recipeNav, mouseX, mouseY);
+        this.betterfuel$drawButton(guiGraphics, x + PANEL_WIDTH - 16, recipeY, 16, 16, ">", recipeNav, mouseX, mouseY);
+        String recipeIndexText = state != null && state.recipeCount() > 0
+            ? (state.recipeIndex() + 1) + "/" + state.recipeCount()
+            : "-/-";
+        guiGraphics.drawString(
+            this.betterfuel$font(),
+            recipeIndexText,
+            x + 18 + (24 - this.betterfuel$font().width(recipeIndexText)) / 2,
+            recipeY + 4,
+            0xFFFFFF,
+            false
+        );
 
         boolean canConfirm = state != null && manual && !locked && state.recipeCount() > 0;
         String confirmText = locked ? "已锁定" : "确定";
-        this.betterfuel$drawButton(guiGraphics, x + 90, y1, 38, 16, confirmText, canConfirm, mouseX, mouseY);
+        this.betterfuel$drawButton(guiGraphics, x, confirmY, PANEL_WIDTH, 16, confirmText, canConfirm, mouseX, mouseY);
 
         String capText = switch (state == null ? 0 : state.capacityTier()) {
-            case 1 -> "54格";
-            case 2 -> "无上限";
-            default -> "27格";
+            case 1 -> "容量:54格";
+            case 2 -> "容量:无上限";
+            default -> "容量:27格";
         };
-        this.betterfuel$drawButton(guiGraphics, x + 130, y1, 46, 16, capText, state != null, mouseX, mouseY);
+        this.betterfuel$drawButton(guiGraphics, x, capacityY, PANEL_WIDTH, 16, capText, state != null, mouseX, mouseY);
 
         boolean canTake = state != null && state.returnItemCount() > 0;
-        this.betterfuel$drawButton(guiGraphics, x, y2, 24, 20, "", canTake, mouseX, mouseY);
-        guiGraphics.renderItem(new ItemStack(Items.BUNDLE), x + 4, y2 + 2);
+        this.betterfuel$drawButton(guiGraphics, x, bundleY, PANEL_WIDTH, 20, "", canTake, mouseX, mouseY);
+        guiGraphics.renderItem(new ItemStack(Items.BUNDLE), x + 4, bundleY + 2);
+        String bundleText = state != null && state.returnItemCount() > 0 ? String.valueOf(state.returnItemCount()) : "";
+        if (!bundleText.isEmpty()) {
+            guiGraphics.drawString(this.betterfuel$font(), bundleText, x + 24, bundleY + 6, 0xFFFFAA, false);
+        }
 
         String status;
         if (state == null) {
@@ -99,14 +166,42 @@ public abstract class AbstractFurnaceScreenMixin {
                 : " 无菜谱";
             status = "热值之和: " + state.heat() + recipePart;
         }
-        if (state != null && state.returnItemCount() > 0) {
-            status = status + " 返还:" + state.returnItemCount();
-        }
-        guiGraphics.drawString(this.betterfuel$font(), status, x, this.betterfuel$topPos() + this.betterfuel$imageHeight() + 4, 0xFFFFFF, false);
         if (state != null && state.returnSlotCount() > 0) {
-            guiGraphics.drawString(this.betterfuel$font(), "收纳:" + state.returnSlotCount(), x + 28, y2 + 6, 0xFFFFAA, false);
+            status = status + " 收纳:" + state.returnSlotCount();
         }
-        guiGraphics.drawString(this.betterfuel$font(), this.betterfuel$modeHint(mode, locked), x + 130, y2 + 6, 0xAAAAAA, false);
+        guiGraphics.drawString(this.betterfuel$font(), status, this.betterfuel$leftPos(), this.betterfuel$topPos() + this.betterfuel$imageHeight() + 4, 0xFFFFFF, false);
+        guiGraphics.drawString(this.betterfuel$font(), this.betterfuel$modeHint(mode, locked), this.betterfuel$leftPos(), this.betterfuel$topPos() + this.betterfuel$imageHeight() + 16, 0xAAAAAA, false);
+
+        this.betterfuel$renderFuelTooltip(guiGraphics, state, mouseX, mouseY);
+    }
+
+    private void betterfuel$renderFuelTooltip(GuiGraphics guiGraphics, FuelSyncPayload state, int mouseX, int mouseY) {
+        if (state == null || state.breakdown().isEmpty()) {
+            return;
+        }
+        int slotX = this.betterfuel$leftPos() + 56;
+        int slotY = this.betterfuel$topPos() + 53;
+        if (!this.betterfuel$inside(mouseX, mouseY, slotX, slotY, 16, 16)) {
+            return;
+        }
+        ItemStack fuel = this.betterfuel$menu().getSlot(1).getItem();
+        String fuelName = fuel.isEmpty() ? "物品" : fuel.getHoverName().getString();
+        StringBuilder builder = new StringBuilder(fuelName).append("的热值 = ");
+        for (int i = 0; i < state.breakdown().size(); i++) {
+            FuelSyncPayload.BreakdownEntry entry = state.breakdown().get(i);
+            if (i > 0) {
+                builder.append(" + ");
+            }
+            String componentName = new ItemStack(entry.item()).getHoverName().getString();
+            builder.append(componentName)
+                .append(" (")
+                .append(entry.heat())
+                .append(") * ")
+                .append(entry.count());
+        }
+        List<Component> lines = new ArrayList<>();
+        lines.add(Component.literal(builder.toString()));
+        guiGraphics.renderTooltip(this.betterfuel$font(), lines, Optional.empty(), mouseX, mouseY);
     }
 
     private String betterfuel$modeHint(int mode, boolean locked) {
@@ -114,14 +209,10 @@ public abstract class AbstractFurnaceScreenMixin {
             return "燃料槽已锁定";
         }
         return switch (mode) {
-            case 1 -> autoHintManual();
+            case 1 -> "手动选择菜谱后点确定";
             case 2 -> "自动选最优菜谱";
             default -> "原版熔炼";
         };
-    }
-
-    private String autoHintManual() {
-        return "手动选择菜谱";
     }
 
     private void betterfuel$drawButton(GuiGraphics guiGraphics, int x, int y, int w, int h, String text, boolean enabled, int mouseX, int mouseY) {
@@ -150,46 +241,49 @@ public abstract class AbstractFurnaceScreenMixin {
         if (state == null) {
             return;
         }
-        int x = this.betterfuel$leftPos();
-        int y1 = this.betterfuel$row1Y();
-        int y2 = this.betterfuel$row2Y();
+        int x = this.betterfuel$panelX();
+        int modeY = this.betterfuel$modeY();
+        int recipeY = this.betterfuel$recipeY();
+        int confirmY = this.betterfuel$confirmY();
+        int capacityY = this.betterfuel$capacityY();
+        int bundleY = this.betterfuel$bundleY();
         boolean locked = state.locked();
         boolean manual = state.mode() == 1;
 
-        if (this.betterfuel$inside(mouseX, mouseY, x, y1, 52, 16)) {
+        if (this.betterfuel$inside(mouseX, mouseY, x, modeY, PANEL_WIDTH, 16)) {
             if (!locked) {
                 this.betterfuel$send(FuelActionPayload.ACTION_CYCLE_MODE);
             }
             cir.setReturnValue(true);
             return;
         }
-        if (this.betterfuel$inside(mouseX, mouseY, x + 54, y1, 16, 16)) {
+        if (this.betterfuel$inside(mouseX, mouseY, x, recipeY, 16, 16)) {
             if (manual && !locked && state.recipeCount() > 0) {
                 this.betterfuel$send(FuelActionPayload.ACTION_PREV_RECIPE);
             }
             cir.setReturnValue(true);
             return;
         }
-        if (this.betterfuel$inside(mouseX, mouseY, x + 72, y1, 16, 16)) {
+        if (this.betterfuel$inside(mouseX, mouseY, x + PANEL_WIDTH - 16, recipeY, 16, 16)) {
             if (manual && !locked && state.recipeCount() > 0) {
                 this.betterfuel$send(FuelActionPayload.ACTION_NEXT_RECIPE);
             }
             cir.setReturnValue(true);
             return;
         }
-        if (this.betterfuel$inside(mouseX, mouseY, x + 90, y1, 38, 16)) {
+        if (this.betterfuel$inside(mouseX, mouseY, x, confirmY, PANEL_WIDTH, 16)) {
             if (manual && !locked && state.recipeCount() > 0) {
                 this.betterfuel$send(FuelActionPayload.ACTION_CONFIRM);
             }
             cir.setReturnValue(true);
             return;
         }
-        if (this.betterfuel$inside(mouseX, mouseY, x + 130, y1, 46, 16)) {
+        if (this.betterfuel$inside(mouseX, mouseY, x, capacityY, PANEL_WIDTH, 16)) {
             this.betterfuel$send(FuelActionPayload.ACTION_CYCLE_CAPACITY);
             cir.setReturnValue(true);
             return;
         }
-        if (this.betterfuel$inside(mouseX, mouseY, x, y2, 24, 20)) {
+        if (this.betterfuel$inside(mouseX, mouseY, x, bundleY, PANEL_WIDTH, 20)) {
             if (state.returnItemCount() > 0) {
                 this.betterfuel$send(FuelActionPayload.ACTION_TAKE_RETURN);
             }

@@ -4,4 +4,6 @@ public interface FuelDataHolder {
     FuelData betterfuel$getData();
 
     int betterfuel$getLitTime();
+
+    void betterfuel$setLitTime(int litTime);
 }
